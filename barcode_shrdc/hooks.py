@@ -9,6 +9,18 @@ app_color = "grey"
 app_email = "xlee0008@student.monash.edu"
 app_license = "MIT"
 
+# Jinja
+# -----
+# Makes get_barcode_image() callable directly inside print format templates,
+# e.g. {{ get_barcode_image(barcode, barcode_format) }} — generates the
+# barcode as a base64 PNG server-side, so it works in print preview, full
+# page print, and PDF export without relying on any client-side JavaScript.
+jinja = {
+	"methods": [
+		"barcode_shrdc.barcode_shrdc.doctype.barcode_printing.barcode_printing.get_barcode_image"
+	]
+}
+
 # Includes in <head>
 # ------------------
 

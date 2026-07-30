@@ -14,6 +14,8 @@ from frappe.utils import cstr, flt, cint, nowdate, add_days, comma_and, now_date
 from erpnext.manufacturing.doctype.work_order.work_order import get_item_details
 import requests
 from PIL import Image
+import barcode as python_barcode
+from barcode.writer import ImageWriter
 
 
 
@@ -380,5 +382,53 @@ def qr_code_img(uri,route):
 	buffered.seek(0)
 	img_str = base64.b64encode(buffered.read())
 	return img_str
+
+
+def get_barcode_image(value, barcode_format=None):
+	"""Generate a 1D barcode (CODE128/EAN13/EAN8/UPC/CODE39) as a base64 PNG
+	<img> tag, rendered entirely server-side.
+
+	Unlike the previous JsBarcode (client-side JS) approach, this does not
+	depend on any browser/PDF-engine JavaScript execution, so it works
+	consistently in the in-app print preview panel, the full page print view,
+	and PDF/physical print output.
+
+	Exposed to Jinja print format templates via the `jinja.methods` hook in
+	hooks.py, so it can be called directly as:
+		{{ get_barcode_image(barcode, barcode_format) }}
+	"""
+	if not value:
+		return ""
+
+	config = frappe.get_doc("Barcode Configuration")
+	fmt = (barcode_format or "CODE128").strip().lower()
+
+	writer_options = {
+		# python-barcode's ImageWriter uses millimetres, while the old
+		# JsBarcode-based config values were pixel-ish; /10 keeps the
+		# existing Barcode Configuration defaults looking about the same.
+		"module_width": (flt(config.width) or 2) / 10.0,
+		"module_height": (flt(config.height) or 100) / 10.0,
+		"font_size": cint(config.font_size) or 10,
+		"write_text": bool(config.display_value),
+		"background": config.background or "#ffffff",
+		"foreground": config.line or "#000000",
+		"quiet_zone": 2.0,
+	}
+
+	try:
+		barcode_class = python_barcode.get_barcode_class(fmt)
+		buffered = BytesIO()
+		barcode_class(cstr(value), writer=ImageWriter()).write(buffered, options=writer_options)
+		buffered.seek(0)
+		img_str = base64.b64encode(buffered.read()).decode("utf-8")
+	except Exception:
+		# Value doesn't fit the chosen barcode standard (e.g. wrong length/
+		# non-numeric for EAN/UPC) or the format is unsupported. Fail
+		# gracefully with plain text instead of breaking the whole print.
+		frappe.log_error(frappe.get_traceback(), "Barcode Shrdc: get_barcode_image failed")
+		return frappe.utils.escape_html(cstr(value))
+
+	return '<img src="data:image/png;base64,{0}" style="max-width:100%;"/>'.format(img_str)
 
 
